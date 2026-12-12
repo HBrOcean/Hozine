@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Hozine.Core</AssemblyName>
+    <RootNamespace>Hozine.Core</RootNamespace>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <!-- x86-64 汇编扫描库：以嵌入资源随程序发布，运行时解压加载（见 NativeFast.cs）。
+       源码与编译脚本在 native/ 下；缺失时不影响编译，运行时自动回退托管实现。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="native/out/libhznative.so"
+                      LogicalName="Hozine.Core.Native.libhznative.so"
+                      Condition="Exists('native/out/libhznative.so')" />
+    <EmbeddedResource Include="native/out/hznative.dll"
+                      LogicalName="Hozine.Core.Native.hznative.dll"
+                      Condition="Exists('native/out/hznative.dll')" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,5 @@
+LIBRARY hznative
+EXPORTS
+    hzn_count_byte
+    hzn_find_substring
+    hzn_find_substring_avx2

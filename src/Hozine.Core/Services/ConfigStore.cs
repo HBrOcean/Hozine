@@ -1,0 +1,88 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Hozine.Core.Models;
+
+namespace Hozine.Core.Services;
+
+/// <summary>settings / accounts / instances 三个 json 的读写（原子写入）。</summary>
+public sealed class ConfigStore
+{
+    private readonly AppPaths _paths;
+    private static readonly JsonSerializerOptions WriteOpts = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+    private static readonly JsonSerializerOptions ReadOpts = new() { PropertyNameCaseInsensitive = true };
+
+    public AppSettings Settings { get; private set; } = new();
+    public List<Account> Accounts { get; private set; } = new();
+    public List<Instance> Instances { get; private set; } = new();
+
+    public ConfigStore(AppPaths paths) => _paths = paths;
+
+    public void Load()
+    {
+        Settings = Read<AppSettings>(_paths.SettingsFile) ?? new AppSettings();
+        Accounts = Read<AccountStore>(_paths.AccountsFile)?.Accounts ?? new List<Account>();
+        Instances = Read<List<Instance>>(_paths.InstancesFile) ?? new List<Instance>();
+        Mirror.Enabled = Settings.UseMirror;
+    }
+
+    public void SaveSettings() => Write(_paths.SettingsFile, Settings);
+    public void SaveAccounts() => Write(_paths.AccountsFile, new AccountStore { Accounts = Accounts });
+    public void SaveInstances() => Write(_paths.InstancesFile, Instances);
+
+    public Account? GetAccount(string? id) =>
+        string.IsNullOrEmpty(id) ? null : Accounts.FirstOrDefault(a => a.Id == id);
+
+    public Instance? GetInstance(string? id) =>
+        string.IsNullOrEmpty(id) ? null : Instances.FirstOrDefault(i => i.Id == id);
+
+    private static T? Read<T>(string path) where T : class
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var text = File.ReadAllText(path);
+            // 空文件或半截 JSON 都不要直接覆盖，先试备份
+            if (!string.IsNullOrWhiteSpace(text))
+                return JsonSerializer.Deserialize<T>(text, ReadOpts);
+        }
+        catch { }
+
+        // 主文件读不出来（手动编辑出错 / 写入中断）时回滚到 .bak
+        try
+        {
+            var backup = path + ".bak";
+            if (File.Exists(backup))
+            {
+                var text = File.ReadAllText(backup);
+                if (!string.IsNullOrWhiteSpace(text))
+                    return JsonSerializer.Deserialize<T>(text, ReadOpts);
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static void Write<T>(string path, T value)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var json = JsonSerializer.Serialize(value, WriteOpts);
+            // 覆盖前留一份备份，配置写坏时可以回滚
+            try
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > 2)
+                    File.Copy(path, path + ".bak", true);
+            }
+            catch { }
+            var tmp = path + ".tmp";
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, path, true);
+        }
+        catch { /* 配置写入失败不应崩溃界面 */ }
+    }
+}

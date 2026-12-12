@@ -1,0 +1,124 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            name: windows-x64
+          - os: windows-latest
+            rid: win-arm64
+            name: windows-arm64
+          - os: ubuntu-latest
+            rid: linux-x64
+            name: linux-x64
+          - os: ubuntu-latest
+            rid: linux-arm64
+            name: linux-arm64
+          - os: macos-latest
+            rid: osx-arm64
+            name: macos-arm64
+          - os: macos-latest
+            rid: osx-x64
+            name: macos-x64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore src/Hozine.Desktop/Hozine.Desktop.csproj -r ${{ matrix.rid }}
+
+      - name: Publish
+        run: >
+          dotnet publish src/Hozine.Desktop/Hozine.Desktop.csproj
+          -c Release -r ${{ matrix.rid }} --self-contained true --no-restore
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none
+          -o publish
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/* -DestinationPath Hozine-${{ matrix.name }}.zip -Force
+
+      - name: Package (Unix)
+        if: runner.os != 'Windows'
+        run: |
+          chmod +x publish/Hozine || true
+          tar -czf Hozine-${{ matrix.name }}.tar.gz -C publish .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hozine-${{ matrix.name }}
+          path: |
+            Hozine-${{ matrix.name }}.zip
+            Hozine-${{ matrix.name }}.tar.gz
+          if-no-files-found: ignore
+
+  selftest:
+    name: Core self-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Offline self-test (required)
+        run: dotnet run --project src/Hozine.Desktop -c Release -- --selftest
+        env:
+          HOZINE_SELFTEST_OFFLINE: '1'
+      - name: Full self-test (network)
+        continue-on-error: true
+        run: dotnet run --project src/Hozine.Desktop -c Release -- --selftest
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Flatten artifacts
+        run: |
+          mkdir -p dist
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} dist/ \;
+          ls -lh dist
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false

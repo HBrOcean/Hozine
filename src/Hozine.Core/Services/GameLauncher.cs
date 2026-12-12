@@ -1,0 +1,221 @@
+using System.Diagnostics;
+using System.Text;
+using Hozine.Core.Models;
+
+namespace Hozine.Core.Services;
+
+/// <summary>准备文件并真正启动 Java 进程。</summary>
+public sealed class GameLauncher
+{
+    private readonly AppPaths _paths;
+    private readonly MojangApi _api;
+    private readonly VersionResolver _resolver;
+    private readonly JavaScanner _javaScanner;
+    private readonly ConfigStore _config;
+
+    public IProgress<DownloadProgressInfo>? Progress { get; set; }
+    public Action<string>? Log { get; set; }
+    /// <summary>进程退出时回调（参数为退出码）。</summary>
+    public Action<int>? Exited { get; set; }
+
+    /// <summary>阶段回调：解析版本 / 检查 Java / 下载 / 启动。</summary>
+    public Action<string>? Stage { get; set; }
+
+    public GameLauncher(AppPaths paths, MojangApi api, VersionResolver resolver, JavaScanner javaScanner, ConfigStore config)
+    {
+        _paths = paths;
+        _api = api;
+        _resolver = resolver;
+        _javaScanner = javaScanner;
+        _config = config;
+    }
+
+    public async Task<LaunchResult> LaunchAsync(Instance instance, Account account, LaunchOptions options,
+        string? instanceJavaPath = null, CancellationToken ct = default)
+    {
+        try
+        {
+            Stage?.Invoke("解析版本");
+            Log?.Invoke($"解析版本 {instance.VersionId}…");
+            var resolved = await _resolver.ResolveAsync(instance.VersionId, ct).ConfigureAwait(false);
+
+            Stage?.Invoke("检查 Java");
+            var java = await PickJavaAsync(resolved.RequiredJavaMajor, instanceJavaPath, instance.JavaPath, ct).ConfigureAwait(false);
+            if (java == null)
+            {
+                // 找不到合适版本的 Java：自动下载一个再继续，不让用户自己去找
+                Stage?.Invoke($"自动安装 Java {resolved.RequiredJavaMajor}");
+                Log?.Invoke($"未找到 Java {resolved.RequiredJavaMajor}，正在自动下载…");
+                try
+                {
+                    java = await new JavaInstaller(_paths).InstallAsync(resolved.RequiredJavaMajor, Progress, ct)
+                        .ConfigureAwait(false);
+                    Log?.Invoke($"已安装 {java.Display}");
+                }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException(
+                        $"找不到 Java {resolved.RequiredJavaMajor}，自动安装也失败了：{ex.Message}。" +
+                        Environment.NewLine +
+                        "可以在「设置 → Java」里手动指定一个 java 可执行文件。", ex);
+                }
+            }
+            Log?.Invoke($"使用 {java.Display}");
+
+            var concurrency = ResolveConcurrency();
+            var installer = new GameInstaller(_paths, _api)
+            {
+                MaxConcurrency = concurrency,
+                MaxDownloadKbps = _config.Settings.MaxDownloadKbps,
+                VerifySha1 = _config.Settings.VerifyAllFiles,
+                Stage = Stage
+            };
+            installer.Log = Log;
+            installer.Progress = Progress;
+            var assetIndex = await installer.InstallAsync(resolved, ct).ConfigureAwait(false);
+
+            var gameDir = _paths.InstanceGameDir(instance.Id);
+            if (assetIndex is { MapToResources: true })
+                installer.CopyAssetsToResources(assetIndex, Path.Combine(gameDir, "resources"));
+
+            var args = new LaunchCommandBuilder(_paths).Build(resolved, instance, account, java, options);
+
+            // 保存启动脚本，方便排查问题
+            var logDir = Path.Combine(_paths.Logs, instance.Id);
+            Directory.CreateDirectory(logDir);
+            WriteLaunchScript(java.Path, args, gameDir, Path.Combine(logDir, OperatingSystem.IsWindows() ? "launch.bat" : "launch.sh"));
+
+            Stage?.Invoke("启动游戏进程");
+            Log?.Invoke("启动游戏进程…");
+            var latestLog = Path.Combine(logDir, "latest.log");
+            RotateLogs(logDir);
+
+            var psi = new ProcessStartInfo(java.Path)
+            {
+                WorkingDirectory = gameDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+
+            var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            var logWriter = new StreamWriter(latestLog, false, new UTF8Encoding(false)) { AutoFlush = true };
+            process.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                try { logWriter.WriteLine(e.Data); } catch { }
+                Log?.Invoke(e.Data);
+            };
+            process.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data == null) return;
+                try { logWriter.WriteLine(e.Data); } catch { }
+                Log?.Invoke(e.Data);
+            };
+            process.Exited += (_, _) =>
+            {
+                try { logWriter.Flush(); logWriter.Dispose(); } catch { }
+                try { Exited?.Invoke(process.ExitCode); } catch { }
+            };
+
+            if (!process.Start()) return LaunchResult.Fail("进程启动失败");
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            Log?.Invoke($"游戏已启动（PID {process.Id}）");
+
+            return LaunchResult.Ok(process.Id);
+        }
+        catch (OperationCanceledException)
+        {
+            return LaunchResult.Fail("启动已取消");
+        }
+        catch (Exception ex)
+        {
+            Log?.Invoke("启动失败：" + ex.Message);
+            return LaunchResult.Fail(ex.Message);
+        }
+    }
+
+    /// <summary>并发数：设置为 0 时按上次测速的带宽自动选（8 / 16 / 32）。</summary>
+    private int ResolveConcurrency()
+    {
+        var configured = _config.Settings.MaxConcurrency;
+        if (configured > 0) return Math.Clamp(configured, 1, 64);
+        var kbps = Math.Max(0, _config.Settings.LastBenchmarkKbps);
+        return kbps switch
+        {
+            0 => 16,
+            < 2048 => 8,
+            < 8192 => 16,
+            _ => 32
+        };
+    }
+
+    public async Task<JavaInfo?> PickJavaAsync(int requiredMajor, string? instanceJava, string? explicitPath = null, CancellationToken ct = default)
+    {
+        var candidates = new List<string?>();
+        if (instanceJava != null) candidates.Add(instanceJava);
+        if (explicitPath != null) candidates.Add(explicitPath);
+        if (!string.IsNullOrWhiteSpace(_config.Settings.JavaPath)) candidates.Add(_config.Settings.JavaPath);
+
+        foreach (var c in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(c)) continue;
+            var info = File.Exists(c) ? await JavaScanner.ProbeAsync(c, ct).ConfigureAwait(false) : null;
+            if (info != null && info.MajorVersion >= requiredMajor) return info;
+        }
+
+        var installed = await _javaScanner.ScanAsync(ct: ct).ConfigureAwait(false);
+        return installed.Where(j => j.MajorVersion >= requiredMajor).OrderBy(j => j.MajorVersion).FirstOrDefault()
+               ?? installed.OrderByDescending(j => j.MajorVersion).FirstOrDefault();
+    }
+
+    private static void WriteLaunchScript(string javaPath, List<string> args, string gameDir, string scriptPath)
+    {
+        try
+        {
+            var sb = new StringBuilder();
+            if (OperatingSystem.IsWindows())
+            {
+                sb.AppendLine("@echo off");
+                sb.AppendLine($"cd /d \"{gameDir}\"");
+                sb.Append('"').Append(javaPath).Append('"');
+                foreach (var a in args) sb.Append(" \"").Append(a.Replace("\"", "\\\"")).Append('"');
+                sb.AppendLine();
+                sb.AppendLine("pause");
+                File.WriteAllText(scriptPath, sb.ToString(), new UTF8Encoding(false));
+            }
+            else
+            {
+                sb.AppendLine("#!/bin/sh");
+                sb.Append("cd \"").Append(gameDir).AppendLine("\" || exit 1");
+                sb.Append('"').Append(javaPath).Append('"');
+                foreach (var a in args) sb.Append(" '").Append(a.Replace("'", "'\\''")).Append('\'');
+                sb.AppendLine();
+                var text = sb.ToString();
+                File.WriteAllText(scriptPath, text, new UTF8Encoding(false));
+                File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+        }
+        catch { }
+    }
+
+    private static void RotateLogs(string logDir)
+    {
+        try
+        {
+            var latest = Path.Combine(logDir, "latest.log");
+            if (!File.Exists(latest)) return;
+            var stamp = File.GetLastWriteTime(latest).ToString("yyyyMMdd-HHmmss");
+            var dest = Path.Combine(logDir, $"game-{stamp}.log");
+            if (!File.Exists(dest)) File.Move(latest, dest);
+            var old = Directory.GetFiles(logDir, "game-*.log").OrderByDescending(File.GetLastWriteTime).Skip(9).ToList();
+            foreach (var f in old) { try { File.Delete(f); } catch { } }
+        }
+        catch { }
+    }
+}

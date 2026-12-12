@@ -1,0 +1,19 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="AppBg" Color="#F4F6F9" />
+  <SolidColorBrush x:Key="SidebarBg" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="SurfaceHover" Color="#EEF1F5" />
+  <SolidColorBrush x:Key="CardHover" Color="#F7F9FB" />
+  <SolidColorBrush x:Key="Line" Color="#E1E5EB" />
+  <SolidColorBrush x:Key="Accent" Color="#2E9E4B" />
+  <SolidColorBrush x:Key="AccentDim" Color="#26843E" />
+  <SolidColorBrush x:Key="TextMain" Color="#1A1F27" />
+  <SolidColorBrush x:Key="TextSub" Color="#4F5A69" />
+  <SolidColorBrush x:Key="TextFaint" Color="#6E7887" />
+  <SolidColorBrush x:Key="Danger" Color="#D9443C" />
+  <SolidColorBrush x:Key="InputBg" Color="#F7F8FA" />
+  <SolidColorBrush x:Key="SelectedBg" Color="#E4F4E8" />
+  <SolidColorBrush x:Key="SelectedFg" Color="#1E7A38" />
+  <SolidColorBrush x:Key="AccentText" Color="#FFFFFF" />
+</ResourceDictionary>

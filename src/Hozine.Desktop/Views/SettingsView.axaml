@@ -1,0 +1,256 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Hozine.Desktop.Views.SettingsView">
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="16" MaxWidth="880" HorizontalAlignment="Left">
+
+      <!-- Java -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="14">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Java 运行时" Classes="h2" FontSize="16" />
+              <TextBlock Text="{Binding JavaHint}" Classes="sub" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="ghost" Content="重新扫描" Command="{Binding RescanJavaCommand}" />
+              <Button Classes="primary" Content="自动安装 Java 21" Command="{Binding AutoInstallJavaCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <ComboBox ItemsSource="{Binding JavaList}" SelectedItem="{Binding SelectedJava}"
+                    HorizontalAlignment="Stretch">
+            <ComboBox.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding Display}" FontSize="13" />
+                  <TextBlock Text="{Binding Path}" FontSize="10" Classes="faint" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Text="{Binding JavaPath}" Watermark="也可以手动填写 java 可执行文件路径" />
+            <Button Grid.Column="1" Classes="ghost" Content="浏览…" Command="{Binding BrowseJavaCommand}"
+                    Margin="8,0,0,0" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 内存 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="16">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="内存分配" Classes="h2" FontSize="16" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding MemoryHint}" Classes="faint" VerticalAlignment="Center" />
+              <Button Classes="ghost" Content="按当前设备推荐" Command="{Binding SuggestMemoryCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="最大内存" Classes="sub" />
+              <TextBlock Grid.Column="1" Text="{Binding MaxMemory, StringFormat='{}{0:0} MB'}"
+                         FontSize="13" FontWeight="SemiBold" />
+            </Grid>
+            <Slider Minimum="1024" Maximum="{Binding MemoryLimit}" TickFrequency="512" IsSnapToTickEnabled="True"
+                    Value="{Binding MaxMemory}" />
+          </StackPanel>
+
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="初始内存" Classes="sub" />
+              <TextBlock Grid.Column="1" Text="{Binding MinMemory, StringFormat='{}{0:0} MB'}"
+                         FontSize="13" FontWeight="SemiBold" />
+            </Grid>
+            <Slider Minimum="256" Maximum="8192" TickFrequency="256" IsSnapToTickEnabled="True"
+                    Value="{Binding MinMemory}" />
+          </StackPanel>
+
+          <TextBlock Classes="faint" TextWrapping="Wrap"
+                     Text="建议 4~8 GB。分配过多反而会让系统交换内存，导致卡顿。" />
+        </StackPanel>
+      </Border>
+
+      <!-- JVM 参数 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="12">
+          <TextBlock Text="JVM 参数" Classes="h2" FontSize="16" />
+          <TextBox Text="{Binding ExtraJvmArgs}" AcceptsReturn="True" Height="76"
+                   Watermark="例：-XX:+UseG1GC -XX:MaxGCPauseMillis=50（可留空）" />
+        </StackPanel>
+      </Border>
+
+      <!-- 网络 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="14">
+          <TextBlock Text="网络与下载" Classes="h2" FontSize="16" />
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="下载源" FontSize="13" />
+              <TextBlock Text="自动模式会对比官方与 BMCLAPI 的实测速度，选快的那个" FontSize="11" Classes="faint" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <ComboBox Width="170" ItemsSource="{Binding MirrorModeOptions}"
+                        SelectedIndex="{Binding MirrorModeIndex}" />
+              <Button Classes="ghost" Content="测速" Command="{Binding BenchmarkCommand}"
+                      IsEnabled="{Binding !IsBenchmarking}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding BenchmarkText}" FontSize="11.5" Classes="faint" TextWrapping="Wrap"
+                     Foreground="#D9A441" />
+          <TextBox Text="{Binding MirrorBase}"
+                   Watermark="自定义镜像地址（可选），如 https://bmclapi2.bangbang93.com" />
+          <TextBlock Classes="faint" TextWrapping="Wrap"
+                     Text="留空使用默认 BMCLAPI。自定义地址需兼容 BMCLAPI 的路径规则（自动拼接 /maven、/assets）。" />
+
+          <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+            <StackPanel Spacing="4">
+              <TextBlock Text="并发下载数" Classes="sub" />
+              <TextBlock Text="0 表示按测速带宽自适应（8 / 16 / 32）；网络不稳定时调小" FontSize="11" Classes="faint" />
+            </StackPanel>
+            <Slider Grid.Column="1" Width="240" Minimum="0" Maximum="32" TickFrequency="1"
+                    IsSnapToTickEnabled="True" Value="{Binding MaxConcurrency}" />
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="下载限速（KB/s）" Classes="sub" />
+              <TextBlock Text="0 表示不限速；设置后总带宽会被平均分配到每个连接" FontSize="11" Classes="faint" />
+            </StackPanel>
+            <NumericUpDown Grid.Column="1" Width="150" Minimum="0" Maximum="102400" Increment="256"
+                           FormatString="0" Value="{Binding MaxDownloadKbps}" />
+          </Grid>
+
+          <CheckBox IsChecked="{Binding VerifyAllFiles}" FontSize="13">
+            <StackPanel>
+              <TextBlock Text="启动时完整校验文件（SHA1）" FontSize="13" />
+              <TextBlock Text="发现大小相同但内容损坏的文件；代价是每次启动多花几十秒读盘" FontSize="11" Classes="faint" />
+            </StackPanel>
+          </CheckBox>
+        </StackPanel>
+      </Border>
+
+      <!-- 外观 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="14">
+          <TextBlock Text="外观" Classes="h2" FontSize="16" />
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="主题" FontSize="13" />
+              <TextBlock Text="选择「跟随系统」会随 Windows / macOS 的深浅色自动切换" FontSize="11" Classes="faint" />
+            </StackPanel>
+            <ComboBox Grid.Column="1" Width="180" ItemsSource="{Binding ThemeModeOptions}"
+                      SelectedIndex="{Binding ThemeModeIndex}" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="界面语言" FontSize="13" />
+              <TextBlock Text="English 为测试版，部分页面仍为中文" FontSize="11" Classes="faint" />
+            </StackPanel>
+            <ComboBox Grid.Column="1" Width="180" ItemsSource="{Binding LanguageOptions}"
+                      SelectedIndex="{Binding LanguageIndex}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 启动行为 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="14">
+          <TextBlock Text="启动行为" Classes="h2" FontSize="16" />
+          <CheckBox IsChecked="{Binding ShowAccountPicker}" FontSize="13">
+            <StackPanel>
+              <TextBlock Text="每次启动前选择账户" FontSize="13" />
+              <TextBlock Text="有多个账户时弹窗选择" FontSize="11" Classes="faint" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding MinimizeToTray}" FontSize="13">
+            <StackPanel>
+              <TextBlock Text="关闭窗口时最小化到托盘" FontSize="13" />
+              <TextBlock Text="从托盘菜单可以真正退出" FontSize="11" Classes="faint" />
+            </StackPanel>
+          </CheckBox>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="游戏窗口大小" Classes="sub" VerticalAlignment="Center" />
+            <ComboBox Grid.Column="1" Width="230" ItemsSource="{Binding LaunchSizeOptions}"
+                      SelectedIndex="{Binding LaunchSizeIndex}" />
+          </Grid>
+          <CheckBox IsChecked="{Binding LaunchFullscreen}" FontSize="13">
+            <StackPanel>
+              <TextBlock Text="全屏启动" FontSize="13" />
+              <TextBlock Text="通过改写 options.txt 实现" FontSize="11" Classes="faint" />
+            </StackPanel>
+          </CheckBox>
+        </StackPanel>
+      </Border>
+
+      <!-- 更新 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="12">
+          <TextBlock Text="启动器更新" Classes="h2" FontSize="16" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding UpdateStatus}" Classes="sub" VerticalAlignment="Center"
+                       TextWrapping="Wrap" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="ghost" Content="检查更新" Command="{Binding CheckUpdateCommand}" />
+              <Button Classes="primary" Content="打开下载页" Command="{Binding $parent[Window].DataContext.OpenUpdateCommand}"
+                      IsVisible="{Binding $parent[Window].DataContext.HasUpdate}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- 微软登录 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="3">
+              <TextBlock Text="微软登录 client_id" Classes="h2" FontSize="16" />
+              <TextBlock Text="用于正版账户登录，需要自己的 Azure 应用 ID"
+                         Classes="sub" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="link" Content="如何获取？"
+                    Command="{Binding ShowClientIdHelpCommand}" VerticalAlignment="Center" />
+          </Grid>
+          <TextBox Text="{Binding ClientId}" Watermark="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+        </StackPanel>
+      </Border>
+
+      <!-- 整合包 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="12">
+          <TextBlock Text="CurseForge API Key（可选）" Classes="h2" FontSize="16" />
+          <TextBlock Classes="sub" TextWrapping="Wrap"
+                     Text="导入 CurseForge 整合包时用于解析模组下载地址。不填会尝试使用公共接口，部分模组可能无法自动下载。" />
+          <TextBox Text="{Binding CurseForgeApiKey}" Watermark="$2a$10$..." />
+        </StackPanel>
+      </Border>
+
+      <!-- 数据目录 -->
+      <Border Classes="card" Padding="24,22">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="数据目录" Classes="h2" FontSize="16" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="{Binding StorageHint}" Classes="faint" VerticalAlignment="Center" />
+              <Button Classes="ghost" Content="清理无用文件" Command="{Binding CleanupCommand}" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="faint" TextWrapping="Wrap"
+                     Text="清理会删除没有被任何实例使用的版本目录与 30 天前的日志，不会动存档和模组。" />
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBox Text="{Binding DataDir}" IsReadOnly="True" />
+            <Button Grid.Column="1" Classes="ghost" Content="打开" Command="{Binding OpenDataFolderCommand}"
+                    Margin="8,0,0,0" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Button Classes="primary" Content="保存设置" Command="{Binding SaveCommand}"
+              HorizontalAlignment="Left" MinWidth="130" Margin="0,4,0,16" />
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

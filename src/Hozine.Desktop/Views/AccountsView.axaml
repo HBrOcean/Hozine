@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Hozine.Desktop.Views.AccountsView">
+  <Grid ColumnDefinitions="330,*" ColumnSpacing="22">
+
+    <Border Classes="card" Padding="14">
+      <Grid RowDefinitions="Auto,*" RowSpacing="10">
+        <TextBlock Text="已保存的账户" FontSize="12.5" Classes="faint" Margin="4,2,0,0" />
+        <ListBox Grid.Row="1" ItemsSource="{Binding Accounts}" SelectedItem="{Binding SelectedAccount}">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="Auto,*" Height="42">
+                <Border Width="34" Height="34" CornerRadius="17" Background="#26303D" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Initial}" FontSize="14" FontWeight="SemiBold"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" Margin="11,0,0,0" VerticalAlignment="Center" Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontSize="13.5" />
+                  <TextBlock Text="{Binding TypeText}" FontSize="10" Classes="faint" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="16">
+
+        <!-- 离线账户 -->
+        <Border Classes="card" Padding="24,22">
+          <StackPanel Spacing="14">
+            <StackPanel Spacing="4">
+              <TextBlock Text="离线账户" Classes="h2" FontSize="16" />
+              <TextBlock Text="不需要购买游戏，起一个名字就能进单人世界和离线服务器"
+                         Classes="sub" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBox Text="{Binding OfflineName}" Watermark="输入用户名（最多 16 字符）"
+                       Width="260" />
+              <Button Classes="primary" Content="添加" Command="{Binding AddOfflineCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- 微软账户 -->
+        <Border Classes="card" Padding="24,22">
+          <StackPanel Spacing="14">
+            <StackPanel Spacing="4">
+              <TextBlock Text="微软正版账户" Classes="h2" FontSize="16" />
+              <TextBlock Text="登录后可在正版服务器游戏，皮肤与披风同步。使用设备码登录，不需要在本启动器输入密码。"
+                         Classes="sub" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Button Classes="primary" Content="使用微软账户登录"
+                    Command="{Binding MicrosoftLoginCommand}" IsEnabled="{Binding !IsLoggingIn}"
+                    HorizontalAlignment="Left" />
+
+            <Border Background="#0F1319" BorderBrush="#242C38" BorderThickness="1"
+                    CornerRadius="10" Padding="20,18" IsVisible="{Binding LoginPanelVisible}">
+              <StackPanel Spacing="12">
+                <TextBlock Text="1. 在浏览器打开" Classes="faint" />
+                <Button Classes="link" Content="{Binding VerificationUri}"
+                        Command="{Binding OpenVerificationCommand}" HorizontalAlignment="Left" Padding="0" />
+                <TextBlock Text="2. 输入下面的代码" Classes="faint" />
+                <TextBlock Text="{Binding DeviceCodeText}" FontSize="30" FontWeight="Bold"
+                           FontFamily="Cascadia Mono, Consolas, monospace" LetterSpacing="5"
+                           Foreground="#6FE07E" />
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <ProgressBar IsIndeterminate="True" Width="90" VerticalAlignment="Center"
+                               IsVisible="{Binding IsLoggingIn}" />
+                  <TextBlock Text="{Binding LoginStatus}" Classes="sub" TextWrapping="Wrap"
+                             VerticalAlignment="Center" />
+                </StackPanel>
+                <Button Classes="link" Content="取消登录" Command="{Binding CancelLoginCommand}"
+                        HorizontalAlignment="Left" Padding="0" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- 当前账户 -->
+        <Border Classes="card" Padding="24,20" IsVisible="{Binding SelectedAccount, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="14">
+            <TextBlock Text="当前账户" Classes="faint" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <TextBlock Text="{Binding SelectedAccount.Name}" FontSize="16" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="{Binding SelectedAccount.Uuid}" Classes="faint"
+                         VerticalAlignment="Center" Margin="14,0,0,0" TextTrimming="CharacterEllipsis" />
+              <Button Grid.Column="2" Classes="ghost" Content="移除账户"
+                      Command="{Binding RemoveAccountCommand}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Hozine.Desktop.Views.ServersView">
+  <Grid RowDefinitions="Auto,Auto,*" RowSpacing="14">
+
+    <Grid ColumnDefinitions="Auto,*,Auto">
+      <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                Width="240" PlaceholderText="选择实例">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Spacing="1">
+              <TextBlock Text="{Binding Name}" FontSize="12.5" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="10" Classes="faint" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="1" Text="{Binding Hint}" Classes="faint" VerticalAlignment="Center"
+                 Margin="14,0,0,0" />
+      <Button Grid.Column="2" Classes="link" Content="打开实例目录" Command="{Binding OpenFolderCommand}" />
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card" Padding="18,14">
+      <Grid ColumnDefinitions="220,*,Auto">
+        <TextBox Text="{Binding NewName}" Watermark="服务器名称（可选）" />
+        <TextBox Grid.Column="1" Text="{Binding NewAddress}" Watermark="地址，如 play.example.com:25565"
+                 Margin="10,0" />
+        <Button Grid.Column="2" Classes="primary" Content="添加" Command="{Binding AddCommand}" />
+      </Grid>
+    </Border>
+
+    <Panel Grid.Row="2">
+      <Border Classes="card" IsVisible="{Binding IsEmpty}" Padding="40">
+        <StackPanel Spacing="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Text="还没有服务器" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+          <TextBlock Text="添加后可以一键启动游戏并直接进服" Classes="sub" HorizontalAlignment="Center" />
+        </StackPanel>
+      </Border>
+
+      <ScrollViewer IsVisible="{Binding !IsEmpty}" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Servers}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Border Classes="card" Padding="18,14" Margin="0,0,0,10">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                  <Border Width="42" Height="42" CornerRadius="9" Background="#22303A">
+                    <TextBlock Text="▦" FontSize="16" Foreground="#9FD9AE"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Ip}" FontSize="11.5" Classes="faint" />
+                  </StackPanel>
+                  <Button Grid.Column="2" Classes="primary" Content="加入服务器" Padding="18,7"
+                          Command="{Binding $parent[ItemsControl].DataContext.JoinCommand}"
+                          CommandParameter="{Binding}" />
+                  <Button Grid.Column="3" Classes="link" Content="移除" Margin="10,0,0,0"
+                          Command="{Binding $parent[ItemsControl].DataContext.RemoveCommand}"
+                          CommandParameter="{Binding}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Panel>
+  </Grid>
+</UserControl>

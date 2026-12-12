@@ -1,0 +1,228 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Hozine.Desktop.ViewModels"
+        xmlns:views="clr-namespace:Hozine.Desktop.Views"
+        xmlns:svc="clr-namespace:Hozine.Desktop.Services"
+        xmlns:ctl="clr-namespace:Hozine.Desktop.Controls"
+        x:Class="Hozine.Desktop.Views.MainWindow"
+        Title="Hozine"
+        Width="1200" Height="800"
+        MinWidth="1020" MinHeight="660"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterScreen">
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+      <views:HomeView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:NewInstanceViewModel}">
+      <views:NewInstanceView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:AccountsViewModel}">
+      <views:AccountsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+      <views:SettingsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ModsViewModel}">
+      <views:ModsView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:ServersViewModel}">
+      <views:ServersView />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:SavesViewModel}">
+      <views:SavesView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Grid RowDefinitions="*,Auto">
+
+    <Grid ColumnDefinitions="236,*">
+
+      <!-- ============ 侧边栏 ============ -->
+      <Border Background="{DynamicResource SidebarBg}"
+              BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+        <DockPanel LastChildFill="True">
+
+          <StackPanel DockPanel.Dock="Top" Margin="20,24,20,20" Orientation="Horizontal" Spacing="11">
+            <Border Width="36" Height="36" CornerRadius="10">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                  <GradientStop Color="#4FD062" Offset="0" />
+                  <GradientStop Color="#2A8A45" Offset="1" />
+                </LinearGradientBrush>
+              </Border.Background>
+              <TextBlock Text="H" FontWeight="Bold" FontSize="19" Foreground="#08130A"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Hozine" FontSize="16.5" FontWeight="SemiBold" />
+              <TextBlock Text="LAUNCHER" FontSize="8.5" Classes="faint" LetterSpacing="2.4" />
+            </StackPanel>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Top" Spacing="1" Margin="0,6,0,0">
+            <Button Classes="nav" Classes.active="{Binding NavHome}"
+                    Command="{Binding NavigateCommand}" CommandParameter="home">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="▤" FontSize="15" />
+                <TextBlock Text="{Binding [nav.home], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavNew}"
+                    Command="{Binding NavigateCommand}" CommandParameter="new">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="＋" FontSize="15" />
+                <TextBlock Text="{Binding [nav.new], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavMods}"
+                    Command="{Binding NavigateCommand}" CommandParameter="mods">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="▦" FontSize="15" />
+                <TextBlock Text="{Binding [nav.mods], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavServers}"
+                    Command="{Binding NavigateCommand}" CommandParameter="servers">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="◈" FontSize="15" />
+                <TextBlock Text="{Binding [nav.servers], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavSaves}"
+                    Command="{Binding NavigateCommand}" CommandParameter="saves">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="▣" FontSize="15" />
+                <TextBlock Text="{Binding [nav.saves], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavAccounts}"
+                    Command="{Binding NavigateCommand}" CommandParameter="accounts">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="◎" FontSize="15" />
+                <TextBlock Text="{Binding [nav.accounts], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+            <Button Classes="nav" Classes.active="{Binding NavSettings}"
+                    Command="{Binding NavigateCommand}" CommandParameter="settings">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="⚙" FontSize="15" />
+                <TextBlock Text="{Binding [nav.settings], Source={x:Static svc:Loc.I}}" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+
+          <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,16" Spacing="8">
+            <StackPanel IsVisible="{Binding HasUpdate}" Spacing="6">
+              <Button Classes="ghost" Command="{Binding OpenUpdateCommand}"
+                      Content="{Binding UpdateText}" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center" FontSize="11.5" Padding="8,6" />
+              <Button Classes="primary" Command="{Binding InstallUpdateCommand}"
+                      Content="下载并自动更新" HorizontalAlignment="Stretch"
+                      HorizontalContentAlignment="Center" FontSize="11.5" Padding="8,6" />
+            </StackPanel>
+            <Border Background="{DynamicResource InputBg}" CornerRadius="9" Padding="12,10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="JAVA 环境" FontSize="9.5" Classes="faint" LetterSpacing="1.2" />
+                <TextBlock Text="{Binding JavaSummary}" FontSize="11.5" Classes="sub"
+                           TextWrapping="Wrap" MaxLines="3" />
+              </StackPanel>
+            </Border>
+            <TextBlock Text="Hozine 1.6.0" FontSize="10" Classes="faint"
+                       HorizontalAlignment="Center" />
+          </StackPanel>
+
+          <Panel />
+        </DockPanel>
+      </Border>
+
+      <!-- ============ 主内容 ============ -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,*">
+
+        <Grid ColumnDefinitions="*,Auto" Margin="30,24,30,8">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Text="{Binding PageTitle}" Classes="h1" />
+            <TextBlock Text="{Binding PageSubtitle}" Classes="sub" Margin="1,4,0,0" />
+          </StackPanel>
+
+          <Button Grid.Column="1" Classes="ghost" Command="{Binding SwitchAccountCommand}"
+                  Padding="8,6" VerticalAlignment="Center" ToolTip.Tip="切换账户">
+            <StackPanel Orientation="Horizontal" Spacing="9">
+              <Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource SurfaceHover}" ClipToBounds="True">
+                <Panel>
+                  <TextBlock Text="{Binding AccountInitial}" FontSize="12.5" FontWeight="SemiBold"
+                             IsVisible="{Binding !HasAvatar}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <Image Source="{Binding AccountAvatar}" IsVisible="{Binding HasAvatar}"
+                         Stretch="UniformToFill" RenderOptions.BitmapInterpolationMode="None" />
+                </Panel>
+              </Border>
+              <StackPanel VerticalAlignment="Center" Spacing="0">
+                <TextBlock Text="{Binding AccountName}" FontSize="12.5" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding AccountType}" FontSize="10" Classes="faint" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <ContentControl Grid.Row="1" Content="{Binding CurrentPage}" Margin="30,6,30,18" />
+      </Grid>
+    </Grid>
+
+    <!-- ============ 状态栏 ============ -->
+    <Border Grid.Row="1" Height="36" Background="{DynamicResource InputBg}"
+            BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" Margin="20,0" VerticalAlignment="Center">
+        <ProgressBar Width="170" Value="{Binding ProgressPercent}" IsVisible="{Binding IsBusy}"
+                     VerticalAlignment="Center" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0">
+          <ctl:SpeedGraph Width="90" Height="18" Values="{Binding SpeedSamples}" IsVisible="{Binding IsBusy}" />
+          <TextBlock Text="{Binding StatusText}" FontSize="11.5" Classes="sub"
+                     VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <Button Classes="link" Content="实时日志" Command="{Binding OpenLogViewerCommand}" />
+          <Button Classes="link" Content="控制台" Command="{Binding ToggleLogCommand}" />
+          <Button Classes="link" Content="日志目录" Command="{Binding OpenLogFileCommand}" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ============ 控制台抽屉 ============ -->
+    <Border Grid.Row="0" IsVisible="{Binding ShowLog}" VerticalAlignment="Bottom"
+            Height="300" Margin="236,0,0,36" Background="#0A0C10"
+            BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+      <Grid RowDefinitions="Auto,*">
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="18,8,14,8">
+          <TextBlock Text="运行日志" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="link" Content="清空" Command="{Binding ClearLogCommand}" />
+          <Button Grid.Column="2" Classes="link" Content="收起" Command="{Binding ToggleLogCommand}" />
+        </Grid>
+        <ListBox Grid.Row="1" x:Name="LogList" ItemsSource="{Binding LogLines}"
+                 Background="#0A0C10" Padding="10,0,10,8">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding}" FontFamily="Cascadia Mono, Consolas, DejaVu Sans Mono, monospace"
+                         FontSize="11" Foreground="#9AA6B8" TextWrapping="NoWrap" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+
+    <!-- ============ Toast ============ -->
+    <Border Grid.Row="0" IsVisible="{Binding ToastVisible}"
+            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,20,0,0"
+            Background="#1C2430" BorderBrush="#33404F" BorderThickness="1"
+            CornerRadius="10" Padding="18,11" MaxWidth="640">
+      <Border.Styles>
+        <Style Selector="Border">
+          <Setter Property="BoxShadow" Value="0 8 28 0 #66000000" />
+        </Style>
+      </Border.Styles>
+      <TextBlock Text="{Binding ToastMessage}" FontSize="12.5" TextWrapping="Wrap" />
+    </Border>
+
+  </Grid>
+</Window>

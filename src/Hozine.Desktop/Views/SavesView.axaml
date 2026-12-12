@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Hozine.Desktop.Views.SavesView">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+      <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                Width="240" PlaceholderText="选择实例">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Spacing="1">
+              <TextBlock Text="{Binding Name}" FontSize="12.5" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="10" Classes="faint" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Grid.Column="1" Text="{Binding Hint}" Classes="faint" VerticalAlignment="Center" Margin="14,0,0,0" />
+      <Button Grid.Column="2" Classes="ghost" Content="刷新" Command="{Binding RefreshAllCommand}" Margin="0,0,10,0" />
+      <Button Grid.Column="3" Classes="link" Content="打开存档目录" Command="{Binding OpenSavesFolderCommand}" />
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,330" ColumnSpacing="14">
+
+      <Border Classes="card" Padding="8">
+        <Grid RowDefinitions="*,Auto">
+          <Panel>
+            <ScrollViewer IsVisible="{Binding !IsSavesEmpty}" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Saves}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border Padding="14,12" Margin="0,0,0,8" Background="{DynamicResource SurfaceHover}" CornerRadius="9">
+                      <Grid ColumnDefinitions="*,Auto,Auto">
+                        <StackPanel Spacing="3" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Name}" FontSize="13.5" FontWeight="SemiBold" />
+                          <StackPanel Orientation="Horizontal" Spacing="12">
+                            <TextBlock Text="{Binding SizeText}" FontSize="10.5" Classes="faint" />
+                            <TextBlock Text="{Binding LastWriteText}" FontSize="10.5" Classes="faint" />
+                          </StackPanel>
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost" Content="备份" Padding="14,6"
+                                Command="{Binding $parent[ItemsControl].DataContext.BackupCommand}"
+                                CommandParameter="{Binding}" />
+                        <Button Grid.Column="2" Classes="link" Content="删除" Margin="8,0,0,0"
+                                Command="{Binding $parent[ItemsControl].DataContext.DeleteSaveCommand}"
+                                CommandParameter="{Binding}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+
+            <StackPanel IsVisible="{Binding IsSavesEmpty}" VerticalAlignment="Center"
+                        HorizontalAlignment="Center" Spacing="10">
+              <TextBlock Text="没有存档" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+              <TextBlock Text="进入游戏创建世界后，存档会显示在这里" Classes="sub" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Panel>
+
+          <TextBlock Grid.Row="1" Text="备份会保存到实例目录的 backups/saves 下" Classes="faint"
+                     Margin="10,6,10,4" />
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="card" Padding="16">
+        <Grid RowDefinitions="Auto,*">
+          <TextBlock Text="备份记录" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,10" />
+          <Panel Grid.Row="1">
+            <ScrollViewer IsVisible="{Binding !IsBackupsEmpty}" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Backups}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding FileName}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding TimeText}" FontSize="10" Classes="faint" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="link" Content="还原"
+                              Command="{Binding $parent[ItemsControl].DataContext.RestoreCommand}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock IsVisible="{Binding IsBackupsEmpty}" Text="还没有备份记录" Classes="faint"
+                       VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Panel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

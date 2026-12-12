@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Hozine.Desktop.Views.ModsView">
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
+      <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                Width="220" PlaceholderText="选择实例">
+        <ComboBox.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Spacing="1">
+              <TextBlock Text="{Binding Name}" FontSize="12.5" />
+              <TextBlock Text="{Binding Subtitle}" FontSize="10" Classes="faint" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="10,0">
+        <Button Classes="chip" Classes.active="{Binding IsMod}" Content="模组"
+                Command="{Binding SetTypeCommand}" CommandParameter="mod" />
+        <Button Classes="chip" Classes.active="{Binding IsResourcepack}" Content="资源包"
+                Command="{Binding SetTypeCommand}" CommandParameter="resourcepack" />
+        <Button Classes="chip" Classes.active="{Binding IsShader}" Content="光影"
+                Command="{Binding SetTypeCommand}" CommandParameter="shader" />
+      </StackPanel>
+
+      <TextBox Grid.Column="2" Text="{Binding Query}" Watermark="搜索 Modrinth，中英文都行：钠 / 小地图 / sodium / iris" />
+
+      <Button Grid.Column="3" Classes="primary" Content="搜索" Margin="8,0,0,0"
+              Command="{Binding SearchCommand}" IsEnabled="{Binding !IsSearching}" />
+
+      <Button Grid.Column="4" Classes="ghost" Content="检查已装更新" Margin="8,0,0,0"
+              Command="{Binding CheckUpdatesCommand}" IsEnabled="{Binding !IsCheckingUpdates}"
+              ToolTip.Tip="扫描实例 mods 目录，按文件指纹反查 Modrinth 是否有新版本" />
+
+      <Button Grid.Column="5" Classes="ghost" Content="预检冲突" Margin="8,0,0,0"
+              Command="{Binding CheckConflictsCommand}" IsEnabled="{Binding !IsCheckingUpdates}"
+              ToolTip.Tip="扫描 jar 元数据，检查重复 modid 与缺失前置" />
+
+      <Button Grid.Column="6" Classes="ghost" Content="CurseForge" Margin="8,0,0,0"
+              Command="{Binding InstallFromCurseForgeCommand}"
+              ToolTip.Tip="粘贴 CurseForge 项目链接或 slug 直接安装，不需要 API key" />
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,340" ColumnSpacing="14">
+
+      <Border Classes="card" Padding="8">
+        <Grid RowDefinitions="Auto,*,Auto,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,4,8,8">
+            <TextBlock Text="排序" Classes="faint" VerticalAlignment="Center" />
+            <ComboBox Width="120" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex}" />
+            <TextBlock Text="{Binding SearchHint}" Classes="faint" VerticalAlignment="Center"
+                       Foreground="#D9A441" TextWrapping="Wrap" MaxWidth="420" />
+          </StackPanel>
+
+          <Panel Grid.Row="1">
+            <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedProject}">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="Auto,*,Auto" Margin="2,3">
+                    <Border Width="40" Height="40" CornerRadius="9" Background="#22303A" VerticalAlignment="Top">
+                      <TextBlock Text="{Binding Initial}" FontSize="16" FontWeight="SemiBold"
+                                 Foreground="#9FD9AE" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Margin="12,0,0,0" Spacing="3">
+                      <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Description}" FontSize="11.5" Classes="sub"
+                                 TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding DownloadsText}" FontSize="10" Classes="faint" />
+                    </StackPanel>
+                    <Border Grid.Column="2" VerticalAlignment="Top" CornerRadius="6"
+                            Background="{DynamicResource SelectedBg}" Padding="7,3"
+                            IsVisible="{Binding IsInstalled}">
+                      <TextBlock Text="已安装" FontSize="10" Foreground="{DynamicResource SelectedFg}" />
+                    </Border>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel IsVisible="{Binding IsSearching}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+              <ProgressBar IsIndeterminate="True" Width="140" />
+              <TextBlock Text="正在请求 Modrinth…" Classes="sub" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Panel>
+
+          <Button Grid.Row="2" Classes="ghost" Content="加载更多" Margin="8,6,8,0"
+                  HorizontalAlignment="Center" MinWidth="140"
+                  Command="{Binding LoadMoreCommand}" IsVisible="{Binding CanLoadMore}" />
+
+          <TextBlock Grid.Row="3" Text="{Binding StatusText}" Classes="faint" Margin="10,8,10,4" />
+        </Grid>
+      </Border>
+
+      <Border Grid.Column="1" Classes="card" Padding="20">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="12">
+            <TextBlock Text="{Binding DetailTitle}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding DetailMeta}" Classes="faint" />
+            <TextBlock Text="✓ 已安装到当前实例" FontSize="11.5" Foreground="{DynamicResource SelectedFg}"
+                       IsVisible="{Binding SelectedIsInstalled}" />
+            <TextBlock Text="{Binding DetailDescription}" Classes="sub" TextWrapping="Wrap" LineHeight="21" />
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,4" />
+            <TextBlock Text="可安装版本" Classes="faint" />
+            <ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
+                      HorizontalAlignment="Stretch" IsEnabled="{Binding !IsLoadingVersions}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding Subtitle}" FontSize="12" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{Binding InstallHint}" Classes="faint" TextWrapping="Wrap" />
+            <TextBlock Text="当前是原版实例，模组不会被加载。建议先创建 Fabric/Forge 实例。"
+                       IsVisible="{Binding ShowVanillaWarning}" TextWrapping="Wrap"
+                       FontSize="11.5" Foreground="#D9A441" />
+            <Button Classes="primary" Content="安装到实例" Command="{Binding InstallCommand}"
+                    HorizontalAlignment="Stretch" Margin="0,4,0,0" />
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <Button Classes="link" Content="打开安装目录" Command="{Binding OpenTargetFolderCommand}" Padding="0" />
+              <Button Classes="link" Content="在 Modrinth 查看" Command="{Binding OpenProjectPageCommand}" Padding="0" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+    </Grid>
+  </Grid>
+</UserControl>
