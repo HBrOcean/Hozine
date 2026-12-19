@@ -324,6 +324,18 @@ public sealed class JavaInstaller
             }, ct).ConfigureAwait(false);
         }
 
+        // Adoptium 会给出 SHA-256，安装包解压后会直接执行，必须校验
+        if (!string.IsNullOrWhiteSpace(package.Checksum))
+        {
+            var actual = await FileDownloader.ComputeSha256Async(archive, ct).ConfigureAwait(false);
+            if (!actual.Equals(package.Checksum, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Delete(archive); }
+                catch (Exception ex) { Diagnostics.Warn("删除校验失败的 Java 安装包失败", ex); }
+                throw new InvalidDataException("Java 安装包 SHA-256 校验失败，已删除，请重试");
+            }
+        }
+
         if (!Directory.Exists(destDir) || !Directory.EnumerateFileSystemEntries(destDir).Any())
         {
             Directory.CreateDirectory(destDir);

@@ -4,6 +4,20 @@ using Hozine.Core.Models;
 
 namespace Hozine.Core.Services;
 
+/// <summary>
+/// 一次启动要用的回调集合。放在参数里按次传递，而不是挂在 <see cref="GameLauncher"/> 上 —— 
+/// 多个实例同时启动时，共享字段会被后一次启动覆盖，日志和退出事件就串到别的实例上去了。
+/// </summary>
+public sealed class LaunchCallbacks
+{
+    public IProgress<DownloadProgressInfo>? Progress { get; init; }
+    public Action<string>? Log { get; init; }
+    /// <summary>阶段回调：解析版本 / 检查 Java / 下载 / 启动。</summary>
+    public Action<string>? Stage { get; init; }
+    /// <summary>进程退出时回调（参数为退出码）。</summary>
+    public Action<int>? Exited { get; init; }
+}
+
 /// <summary>准备文件并真正启动 Java 进程。</summary>
 public sealed class GameLauncher
 {
@@ -12,14 +26,6 @@ public sealed class GameLauncher
     private readonly VersionResolver _resolver;
     private readonly JavaScanner _javaScanner;
     private readonly ConfigStore _config;
-
-    public IProgress<DownloadProgressInfo>? Progress { get; set; }
-    public Action<string>? Log { get; set; }
-    /// <summary>进程退出时回调（参数为退出码）。</summary>
-    public Action<int>? Exited { get; set; }
-
-    /// <summary>阶段回调：解析版本 / 检查 Java / 下载 / 启动。</summary>
-    public Action<string>? Stage { get; set; }
 
     public GameLauncher(AppPaths paths, MojangApi api, VersionResolver resolver, JavaScanner javaScanner, ConfigStore config)
     {
@@ -31,26 +37,29 @@ public sealed class GameLauncher
     }
 
     public async Task<LaunchResult> LaunchAsync(Instance instance, Account account, LaunchOptions options,
-        string? instanceJavaPath = null, CancellationToken ct = default)
+        LaunchCallbacks? callbacks = null, string? instanceJavaPath = null, CancellationToken ct = default)
     {
+        var progress = callbacks?.Progress;
+        var log = callbacks?.Log;
+        var stage = callbacks?.Stage;
         try
         {
-            Stage?.Invoke("解析版本");
-            Log?.Invoke($"解析版本 {instance.VersionId}…");
+            stage?.Invoke("解析版本");
+            log?.Invoke($"解析版本 {instance.VersionId}…");
             var resolved = await _resolver.ResolveAsync(instance.VersionId, ct).ConfigureAwait(false);
 
-            Stage?.Invoke("检查 Java");
+            stage?.Invoke("检查 Java");
             var java = await PickJavaAsync(resolved.RequiredJavaMajor, instanceJavaPath, instance.JavaPath, ct).ConfigureAwait(false);
             if (java == null)
             {
                 // 找不到合适版本的 Java：自动下载一个再继续，不让用户自己去找
-                Stage?.Invoke($"自动安装 Java {resolved.RequiredJavaMajor}");
-                Log?.Invoke($"未找到 Java {resolved.RequiredJavaMajor}，正在自动下载…");
+                stage?.Invoke($"自动安装 Java {resolved.RequiredJavaMajor}");
+                log?.Invoke($"未找到 Java {resolved.RequiredJavaMajor}，正在自动下载…");
                 try
                 {
-                    java = await new JavaInstaller(_paths).InstallAsync(resolved.RequiredJavaMajor, Progress, ct)
+                    java = await new JavaInstaller(_paths).InstallAsync(resolved.RequiredJavaMajor, progress, ct)
                         .ConfigureAwait(false);
-                    Log?.Invoke($"已安装 {java.Display}");
+                    log?.Invoke($"已安装 {java.Display}");
                 }
                 catch (Exception ex)
                 {
@@ -60,7 +69,7 @@ public sealed class GameLauncher
                         "可以在「设置 → Java」里手动指定一个 java 可执行文件。", ex);
                 }
             }
-            Log?.Invoke($"使用 {java.Display}");
+            log?.Invoke($"使用 {java.Display}");
 
             var concurrency = ResolveConcurrency();
             var installer = new GameInstaller(_paths, _api)
@@ -68,10 +77,10 @@ public sealed class GameLauncher
                 MaxConcurrency = concurrency,
                 MaxDownloadKbps = _config.Settings.MaxDownloadKbps,
                 VerifySha1 = _config.Settings.VerifyAllFiles,
-                Stage = Stage
+                Stage = stage
             };
-            installer.Log = Log;
-            installer.Progress = Progress;
+            installer.Log = log;
+            installer.Progress = progress;
             var assetIndex = await installer.InstallAsync(resolved, ct).ConfigureAwait(false);
 
             var gameDir = _paths.InstanceGameDir(instance.Id);
@@ -85,8 +94,8 @@ public sealed class GameLauncher
             Directory.CreateDirectory(logDir);
             WriteLaunchScript(java.Path, args, gameDir, Path.Combine(logDir, OperatingSystem.IsWindows() ? "launch.bat" : "launch.sh"));
 
-            Stage?.Invoke("启动游戏进程");
-            Log?.Invoke("启动游戏进程…");
+            stage?.Invoke("启动游戏进程");
+            log?.Invoke("启动游戏进程…");
             var latestLog = Path.Combine(logDir, "latest.log");
             RotateLogs(logDir);
 
@@ -107,25 +116,25 @@ public sealed class GameLauncher
             process.OutputDataReceived += (_, e) =>
             {
                 if (e.Data == null) return;
-                try { logWriter.WriteLine(e.Data); } catch { }
-                Log?.Invoke(e.Data);
+                try { logWriter.WriteLine(e.Data); } catch (Exception ex) { Diagnostics.Warn("写 latest.log 失败", ex); }
+                log?.Invoke(e.Data);
             };
             process.ErrorDataReceived += (_, e) =>
             {
                 if (e.Data == null) return;
-                try { logWriter.WriteLine(e.Data); } catch { }
-                Log?.Invoke(e.Data);
+                try { logWriter.WriteLine(e.Data); } catch (Exception ex) { Diagnostics.Warn("写 latest.log 失败", ex); }
+                log?.Invoke(e.Data);
             };
             process.Exited += (_, _) =>
             {
                 try { logWriter.Flush(); logWriter.Dispose(); } catch { }
-                try { Exited?.Invoke(process.ExitCode); } catch { }
+                try { callbacks?.Exited?.Invoke(process.ExitCode); } catch (Exception ex) { Diagnostics.Error("退出回调异常", ex); }
             };
 
             if (!process.Start()) return LaunchResult.Fail("进程启动失败");
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
-            Log?.Invoke($"游戏已启动（PID {process.Id}）");
+            log?.Invoke($"游戏已启动（PID {process.Id}）");
 
             return LaunchResult.Ok(process.Id);
         }
@@ -135,7 +144,8 @@ public sealed class GameLauncher
         }
         catch (Exception ex)
         {
-            Log?.Invoke("启动失败：" + ex.Message);
+            Diagnostics.Error($"启动 {instance.VersionId} 失败", ex);
+            log?.Invoke("启动失败：" + ex.Message);
             return LaunchResult.Fail(ex.Message);
         }
     }
@@ -201,7 +211,10 @@ public sealed class GameLauncher
                 File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Diagnostics.Warn("写启动脚本失败", ex);
+        }
     }
 
     private static void RotateLogs(string logDir)

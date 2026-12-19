@@ -47,6 +47,24 @@ public partial class InstanceItemViewModel : ObservableObject
         return $"{ts.Minutes} 分钟";
     }
 
+    /// <summary>
+    /// 稳定的字符串哈希（FNV-1a）。string.GetHashCode 每个进程都会加随机种子，
+    /// 用它选配色会让同一实例每次启动换个颜色。
+    /// </summary>
+    private static int StableHash(string text)
+    {
+        unchecked
+        {
+            var hash = 2166136261u;
+            foreach (var c in text)
+            {
+                hash ^= c;
+                hash *= 16777619u;
+            }
+            return (int)(hash & 0x7FFFFFFF);
+        }
+    }
+
     private Bitmap? LoadIcon()
     {
         try
@@ -99,7 +117,7 @@ public partial class InstanceItemViewModel : ObservableObject
                 new[] { "#6B3F8C", "#3E2452" },
                 new[] { "#A34A4A", "#5E2A2A" }
             };
-            var hash = Math.Abs(Model.Name.GetHashCode());
+            var hash = StableHash(Model.Name);
             var p = palettes[hash % palettes.Length];
             return new LinearGradientBrush
             {

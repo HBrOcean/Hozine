@@ -134,6 +134,27 @@ public static class SelfTest
         reloadedStore.Load();
         Check("配置回滚", reloadedStore.Settings.MaxMemoryMb == 1234, reloadedStore.Settings.MaxMemoryMb.ToString());
 
+        // ---------------- 账户令牌加密 ----------------
+        store.Accounts.Add(new Account
+        {
+            Type = AccountType.Microsoft,
+            Name = "Tester",
+            AccessToken = "mc-access-123",
+            RefreshToken = "ms-refresh-456"
+        });
+        store.SaveAccounts();
+        var accountsJson = File.ReadAllText(cfgPaths.AccountsFile);
+        var encryptedOnDisk = !OperatingSystem.IsWindows() || accountsJson.Contains("dpapi:");
+        Check("令牌加密存储", encryptedOnDisk && !accountsJson.Contains("ms-refresh-456"),
+            OperatingSystem.IsWindows() ? "DPAPI" : "非 Windows，靠 0600 权限");
+
+        var accountStore = new ConfigStore(cfgPaths);
+        accountStore.Load();
+        var restored = accountStore.Accounts.FirstOrDefault();
+        Check("令牌解密还原",
+            restored?.RefreshToken == "ms-refresh-456" && restored.AccessToken == "mc-access-123",
+            restored?.RefreshToken ?? "null");
+
         // ---------------- 崩溃包 ----------------
         var crashLogDir = Path.Combine(paths.Logs, "i9");
         Directory.CreateDirectory(crashLogDir);

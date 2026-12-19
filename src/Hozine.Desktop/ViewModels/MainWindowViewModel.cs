@@ -48,8 +48,11 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
     [ObservableProperty] private string _javaSummary = "正在检测 Java…";
     [ObservableProperty] private Avalonia.Media.IImage? _accountAvatar;
     [ObservableProperty] private bool _hasAvatar;
+    [ObservableProperty] private bool _isCancelable;
 
     private CancellationTokenSource? _toastCts;
+    /// <summary>当前正在执行的长任务（下载 / 安装），状态栏的「取消」按钮用它。</summary>
+    private CancellationTokenSource? _taskCts;
 
     public MainWindowViewModel()
     {
@@ -81,6 +84,8 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
         if (Avalonia.Application.Current is { } app)
             Tray.Init(app, window, ExitApplication);
 
+        StartActivationWatcher();
+
         window.Closing += async (_, e) =>
         {
             if (!ExitRequested && Service.Config.Settings.MinimizeToTray && Tray.IsInitialized)
@@ -90,6 +95,7 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
                 Notify("已最小化到托盘，双击托盘图标可恢复");
                 return;
             }
+            _activationWatcher?.Dispose();
             Service.Config.SaveSettings();
             Service.Config.SaveInstances();
             Tray.Dispose();
@@ -97,9 +103,50 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
         };
     }
 
+    private FileSystemWatcher? _activationWatcher;
+
+    /// <summary>
+    /// 单实例：用户再次双击启动器时，新进程写一个标记文件后退出，
+    /// 这里监听到就把已有窗口还原到前台，而不是再开一个会互相覆盖配置的窗口。
+    /// </summary>
+    private void StartActivationWatcher()
+    {
+        try
+        {
+            var dir = Service.Paths.Root;
+            var flag = Path.Combine(dir, ".activate");
+            try { if (File.Exists(flag)) File.Delete(flag); } catch { }
+
+            _activationWatcher = new FileSystemWatcher(dir, ".activate")
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.CreationTime,
+                EnableRaisingEvents = true
+            };
+            _activationWatcher.Created += (_, _) => ActivateFromSecondInstance();
+            _activationWatcher.Changed += (_, _) => ActivateFromSecondInstance();
+        }
+        catch (Exception ex)
+        {
+            Hozine.Core.Services.Diagnostics.Warn("单实例唤醒监听启动失败", ex);
+        }
+    }
+
+    private void ActivateFromSecondInstance()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            try { File.Delete(Path.Combine(Service.Paths.Root, ".activate")); } catch { }
+            if (_window == null) return;
+            if (!_window.IsVisible) _window.Show();
+            if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
+            _window.Activate();
+        });
+    }
+
     private void ExitApplication()
     {
         ExitRequested = true;
+        _activationWatcher?.Dispose();
         Tray.Dispose();
         if (Avalonia.Application.Current?.ApplicationLifetime is
             Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime lifetime)
@@ -351,7 +398,10 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
             return;
         }
 
+        using var cts = new CancellationTokenSource();
+        _taskCts = cts;
         IsBusy = true;
+        IsCancelable = true;
         ProgressPercent = 0;
         StatusText = title;
         var progress = new Progress<DownloadProgressInfo>(p =>
@@ -368,22 +418,47 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
 
         try
         {
-            await work(progress, CancellationToken.None);
+            await work(progress, cts.Token);
             StatusText = title + " 完成";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "已取消";
+            AppendLog($"[{title}] 已取消");
         }
         catch (Exception ex)
         {
             StatusText = "任务失败";
             Notify($"{title}失败：{ex.Message}", true);
             AppendLog($"[{title}] {ex}");
+            Hozine.Core.Services.Diagnostics.Error($"{title} 失败", ex);
         }
         finally
         {
+            _taskCts = null;
+            IsCancelable = false;
             IsBusy = false;
             ProgressPercent = 0;
             SpeedSamples.Clear();
             await Task.Delay(1200);
             if (!IsBusy) StatusText = "就绪";
+        }
+    }
+
+    /// <summary>取消正在进行的下载 / 安装（取消后已下载的部分会保留，下次接着来）。</summary>
+    [RelayCommand]
+    private void CancelTask()
+    {
+        var cts = _taskCts;
+        if (cts == null) return;
+        try
+        {
+            cts.Cancel();
+            StatusText = "正在取消…";
+        }
+        catch (Exception ex)
+        {
+            Hozine.Core.Services.Diagnostics.Warn("取消任务失败", ex);
         }
     }
 
@@ -490,7 +565,8 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
         await RunTaskAsync("下载新版本", async (progress, ct) =>
         {
             prepared = await Hozine.Core.Services.SelfUpdater.DownloadAsync(url!, _lastUpdate.LatestVersion,
-                new Progress<double>(p => SetProgress(p * 100, "下载新版本")));
+                _lastUpdate.DownloadSha256, _lastUpdate.DownloadSize,
+                new Progress<double>(p => SetProgress(p * 100, "下载新版本")), ct);
         });
 
         if (prepared == null) return;

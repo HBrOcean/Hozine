@@ -19,7 +19,11 @@ public sealed class ConfigStore
     public List<Account> Accounts { get; private set; } = new();
     public List<Instance> Instances { get; private set; } = new();
 
-    public ConfigStore(AppPaths paths) => _paths = paths;
+    public ConfigStore(AppPaths paths)
+    {
+        _paths = paths;
+        Diagnostics.Init(paths.Logs);
+    }
 
     public void Load()
     {
@@ -30,7 +34,17 @@ public sealed class ConfigStore
     }
 
     public void SaveSettings() => Write(_paths.SettingsFile, Settings);
-    public void SaveAccounts() => Write(_paths.AccountsFile, new AccountStore { Accounts = Accounts });
+    public void SaveAccounts()
+    {
+        Write(_paths.AccountsFile, new AccountStore { Accounts = Accounts });
+        // 令牌虽然是加密存的，Unix 上仍然把权限收紧到本人可读
+        if (!OperatingSystem.IsWindows())
+        {
+            try { File.SetUnixFileMode(_paths.AccountsFile, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+            catch (Exception ex) { Diagnostics.Warn("accounts.json 权限设置失败", ex); }
+        }
+    }
+
     public void SaveInstances() => Write(_paths.InstancesFile, Instances);
 
     public Account? GetAccount(string? id) =>
@@ -49,7 +63,10 @@ public sealed class ConfigStore
             if (!string.IsNullOrWhiteSpace(text))
                 return JsonSerializer.Deserialize<T>(text, ReadOpts);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Diagnostics.Warn($"读取 {Path.GetFileName(path)} 失败，尝试回滚备份", ex);
+        }
 
         // 主文件读不出来（手动编辑出错 / 写入中断）时回滚到 .bak
         try
@@ -59,10 +76,17 @@ public sealed class ConfigStore
             {
                 var text = File.ReadAllText(backup);
                 if (!string.IsNullOrWhiteSpace(text))
-                    return JsonSerializer.Deserialize<T>(text, ReadOpts);
+                {
+                    var restored = JsonSerializer.Deserialize<T>(text, ReadOpts);
+                    Diagnostics.Info($"{Path.GetFileName(path)} 已从备份恢复");
+                    return restored;
+                }
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Diagnostics.Error($"备份 {Path.GetFileName(path)}.bak 也无法读取", ex);
+        }
         return null;
     }
 
@@ -83,6 +107,10 @@ public sealed class ConfigStore
             File.WriteAllText(tmp, json);
             File.Move(tmp, path, true);
         }
-        catch { /* 配置写入失败不应崩溃界面 */ }
+        catch (Exception ex)
+        {
+            // 配置写入失败不应崩溃界面，但必须留下证据
+            Diagnostics.Error($"写入 {Path.GetFileName(path)} 失败", ex);
+        }
     }
 }

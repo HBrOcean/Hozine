@@ -159,7 +159,10 @@ public sealed class LauncherService
                 });
             File.WriteAllText(Paths.InstanceFile(instance.Id), json);
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Diagnostics.Warn($"写实例文件 {instance.Id} 失败", ex);
+        }
     }
 
     public void DeleteInstance(Instance instance, bool deleteFiles)
@@ -168,7 +171,8 @@ public sealed class LauncherService
         Config.SaveInstances();
         if (deleteFiles)
         {
-            try { Directory.Delete(Paths.InstanceDir(instance.Id), true); } catch { }
+            try { Directory.Delete(Paths.InstanceDir(instance.Id), true); }
+            catch (Exception ex) { Diagnostics.Warn($"删除实例目录 {instance.Id} 失败", ex); }
         }
     }
 
@@ -211,7 +215,8 @@ public sealed class LauncherService
         }
         foreach (var file in Directory.GetFiles(source))
         {
-            try { File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), true); } catch { }
+            try { File.Copy(file, Path.Combine(dest, Path.GetFileName(file)), true); }
+            catch (Exception ex) { Diagnostics.Warn($"复制文件 {file} 失败", ex); }
         }
     }
 
@@ -362,42 +367,45 @@ public sealed class LauncherService
             ApplyFullscreen(Paths.InstanceGameDir(instance.Id), true);
 
         var startedAt = DateTime.Now;
-        Launcher.Progress = progress;
-        Launcher.Log = gameLog ?? log;
-        Launcher.Stage = stage;
-        Launcher.Exited = code =>
+        var callbacks = new LaunchCallbacks
         {
-            try
+            Progress = progress,
+            Log = gameLog ?? log,
+            Stage = stage,
+            Exited = code =>
             {
-                var seconds = (long)(DateTime.Now - startedAt).TotalSeconds;
-                if (seconds > 0)
+                try
                 {
-                    instance.TotalPlaySeconds += seconds;
-                    Config.SaveInstances();
-                }
-            }
-            catch { }
-
-            // 非正常退出：读日志尾部做一次归类，把结论交给界面
-            try
-            {
-                if (code != 0 && onCrash != null)
-                {
-                    var logPath = Path.Combine(Paths.Logs, instance.Id, "latest.log");
-                    var report = CrashAnalyzer.Analyze(code, logPath);
-                    if (report != null)
+                    var seconds = (long)(DateTime.Now - startedAt).TotalSeconds;
+                    if (seconds > 0)
                     {
-                        report.InstanceId = instance.Id;
-                        report.InstanceName = instance.Name;
-                        onCrash(report);
+                        instance.TotalPlaySeconds += seconds;
+                        Config.SaveInstances();
                     }
                 }
-            }
-            catch { }
+                catch (Exception ex) { Diagnostics.Warn("记录游玩时长失败", ex); }
 
-            exited?.Invoke(code);
+                // 非正常退出：读日志尾部做一次归类，把结论交给界面
+                try
+                {
+                    if (code != 0 && onCrash != null)
+                    {
+                        var logPath = Path.Combine(Paths.Logs, instance.Id, "latest.log");
+                        var report = CrashAnalyzer.Analyze(code, logPath);
+                        if (report != null)
+                        {
+                            report.InstanceId = instance.Id;
+                            report.InstanceName = instance.Name;
+                            onCrash(report);
+                        }
+                    }
+                }
+                catch (Exception ex) { Diagnostics.Error("崩溃诊断失败", ex); }
+
+                exited?.Invoke(code);
+            }
         };
-        var result = await Launcher.LaunchAsync(instance, account, options, null, ct).ConfigureAwait(false);
+        var result = await Launcher.LaunchAsync(instance, account, options, callbacks, null, ct).ConfigureAwait(false);
 
         if (result.Success)
         {

@@ -64,8 +64,13 @@ public sealed class Account
     [JsonPropertyName("type")] public AccountType Type { get; set; } = AccountType.Offline;
     [JsonPropertyName("name")] public string Name { get; set; } = "Steve";
     [JsonPropertyName("uuid")] public string Uuid { get; set; } = "";
-    [JsonPropertyName("accessToken")] public string? AccessToken { get; set; }
-    [JsonPropertyName("refreshToken")] public string? RefreshToken { get; set; }
+    [JsonPropertyName("accessToken")]
+    [JsonConverter(typeof(Hozine.Core.Services.ProtectedStringConverter))]
+    public string? AccessToken { get; set; }
+
+    [JsonPropertyName("refreshToken")]
+    [JsonConverter(typeof(Hozine.Core.Services.ProtectedStringConverter))]
+    public string? RefreshToken { get; set; }
     [JsonPropertyName("expiresAt")] public long ExpiresAt { get; set; }
     [JsonPropertyName("xuid")] public string? Xuid { get; set; }
     [JsonPropertyName("skinUrl")] public string? SkinUrl { get; set; }

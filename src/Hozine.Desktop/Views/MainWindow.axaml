@@ -182,6 +182,8 @@
                      VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+          <Button Classes="link" Content="取消" Command="{Binding CancelTaskCommand}"
+                  IsVisible="{Binding IsCancelable}" />
           <Button Classes="link" Content="实时日志" Command="{Binding OpenLogViewerCommand}" />
           <Button Classes="link" Content="控制台" Command="{Binding ToggleLogCommand}" />
           <Button Classes="link" Content="日志目录" Command="{Binding OpenLogFileCommand}" />

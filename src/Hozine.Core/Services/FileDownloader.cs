@@ -63,12 +63,25 @@ public sealed class FileDownloader
             .Select(g => g.First())
             .ToList();
 
+        // 首次安装要检查上千个资源文件，逐个 await 会把启动前的准备时间拉得很长；
+        // 这里用有限并发并行检查（顺序仍然保留，进度和去重逻辑不受影响）。
+        var upToDate = new bool[tasks.Count];
+        await Parallel.ForEachAsync(Enumerable.Range(0, tasks.Count),
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(MaxConcurrency, 1, 8),
+                CancellationToken = ct
+            },
+            async (index, token) =>
+                upToDate[index] = await IsUpToDateAsync(tasks[index], VerifySha1, token).ConfigureAwait(false)
+        ).ConfigureAwait(false);
+
         var skipped = 0;
         var pending = new List<DownloadTaskItem>(tasks.Count);
-        foreach (var t in tasks)
+        for (var i = 0; i < tasks.Count; i++)
         {
-            if (await IsUpToDateAsync(t, VerifySha1, ct).ConfigureAwait(false)) skipped++;
-            else pending.Add(t);
+            if (upToDate[i]) skipped++;
+            else pending.Add(tasks[i]);
         }
 
         var total = tasks.Count;
@@ -137,7 +150,9 @@ public sealed class FileDownloader
         }
         catch (OperationCanceledException)
         {
-            // 取消时仍返回已完成部分的统计
+            // 用户取消：已下载的部分留在磁盘上供下次续传，但不能把它当成「下载成功」，
+            // 否则上层会拿着缺文件的目录继续启动游戏。
+            throw;
         }
 
         state.Finished = total;
@@ -256,6 +271,14 @@ public sealed class FileDownloader
     {
         await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, true);
         var hash = await SHA1.HashDataAsync(fs, ct).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>可执行内容（更新包、JDK 安装包）用 SHA-256 校验。</summary>
+    public static async Task<string> ComputeSha256Async(string path, CancellationToken ct = default)
+    {
+        await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, true);
+        var hash = await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 

@@ -23,6 +23,7 @@ public static class SelfUpdater
     }
 
     public static async Task<PreparedUpdate> DownloadAsync(string url, string version,
+        string? expectedSha256 = null, long expectedSize = 0,
         IProgress<double>? progress = null, CancellationToken ct = default)
     {
         var dir = Path.Combine(Path.GetTempPath(), "horizon-update");
@@ -44,10 +45,38 @@ public static class SelfUpdater
             received += read;
             if (total > 0) progress?.Report((double)received / total);
         }
+        await output.FlushAsync(ct).ConfigureAwait(false);
+
+        // 要替换掉正在运行的可执行文件，校验不通过就不要碰磁盘上的旧版本
+        if (expectedSize > 0 && received != expectedSize)
+        {
+            TryDelete(target);
+            throw new InvalidDataException($"更新包大小不符（{received}/{expectedSize} 字节），已丢弃，请重试");
+        }
+        if (!string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            var actual = await FileDownloader.ComputeSha256Async(target, ct).ConfigureAwait(false);
+            if (!actual.Equals(expectedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(target);
+                throw new InvalidDataException("更新包 SHA-256 校验失败，已丢弃，请重试");
+            }
+        }
+        else if (received == 0)
+        {
+            TryDelete(target);
+            throw new InvalidDataException("更新包为空，已丢弃，请重试");
+        }
 
         var current = CurrentExecutablePath();
         var canApply = current != null && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
         return new PreparedUpdate { NewExecutable = target, CanApply = canApply };
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (Exception ex) { Diagnostics.Warn("删除校验失败的更新包失败", ex); }
     }
 
     /// <summary>

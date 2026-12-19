@@ -9,6 +9,9 @@ public sealed class UpdateInfo
     public string ReleaseUrl { get; init; } = "";
     public string ReleaseNotes { get; init; } = "";
     public string? DownloadUrl { get; init; }
+    /// <summary>GitHub 提供的资产 SHA-256（十六进制），用于下载后校验。</summary>
+    public string? DownloadSha256 { get; init; }
+    public long DownloadSize { get; init; }
     public bool IsNewer { get; init; }
 }
 
@@ -43,6 +46,8 @@ public sealed class UpdateChecker
             var url = root.TryGetProperty("html_url", out var u) ? u.GetString() ?? "" : "";
 
             string? download = null;
+            string? sha256 = null;
+            long size = 0;
             if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
             {
                 var wanted = OperatingSystem.IsWindows() ? "windows"
@@ -51,8 +56,16 @@ public sealed class UpdateChecker
                 {
                     var name = asset.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
                     if (!name.Contains(wanted, StringComparison.OrdinalIgnoreCase)) continue;
+
                     download = asset.TryGetProperty("browser_download_url", out var d) ? d.GetString() : null;
-                    if (download != null) break;
+                    if (download == null) continue;
+
+                    // GitHub 会给每个资产附带 digest（形如 sha256:xxx），有就拿来校验
+                    var digest = asset.TryGetProperty("digest", out var dg) ? dg.GetString() : null;
+                    if (digest != null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                        sha256 = digest["sha256:".Length..];
+                    if (asset.TryGetProperty("size", out var sz) && sz.TryGetInt64(out var value)) size = value;
+                    break;
                 }
             }
 
@@ -63,11 +76,14 @@ public sealed class UpdateChecker
                 ReleaseUrl = url,
                 ReleaseNotes = notes,
                 DownloadUrl = download,
+                DownloadSha256 = sha256,
+                DownloadSize = size,
                 IsNewer = CompareVersions(latest, CurrentVersion) > 0
             };
         }
-        catch
+        catch (Exception ex)
         {
+            Diagnostics.Warn("检查更新失败", ex);
             return null;
         }
     }
