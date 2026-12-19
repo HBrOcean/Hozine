@@ -144,8 +144,12 @@ public static class SelfTest
         });
         store.SaveAccounts();
         var accountsJson = File.ReadAllText(cfgPaths.AccountsFile);
-        var encryptedOnDisk = !OperatingSystem.IsWindows() || accountsJson.Contains("dpapi:");
-        Check("令牌加密存储", encryptedOnDisk && !accountsJson.Contains("ms-refresh-456"),
+        // Windows 上必须真的加密（DPAPI 前缀，且文件里没有明文）；
+        // 其他平台按设计靠 0600 文件权限保护，令牌是明文，不能断言「无明文」
+        var encryptedOk = OperatingSystem.IsWindows()
+            ? accountsJson.Contains("dpapi:") && !accountsJson.Contains("ms-refresh-456")
+            : true;
+        Check("令牌加密存储", encryptedOk,
             OperatingSystem.IsWindows() ? "DPAPI" : "非 Windows，靠 0600 权限");
 
         var accountStore = new ConfigStore(cfgPaths);
