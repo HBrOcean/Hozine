@@ -476,9 +476,10 @@ public partial class HomeViewModel : ObservableObject
                 gameLog: _shell.AppendLog,
                 exited: code =>
                 {
-                    _running.Remove(id);
+                    // Exited 回调来自线程池；_running 与界面状态只在 UI 线程读写
                     Dispatcher.UIThread.Post(() =>
                     {
+                        _running.Remove(id);
                         item.IsRunning = false;
                         Refresh();
                         _shell.Notify($"{item.Name} 已退出（代码 {code}）");

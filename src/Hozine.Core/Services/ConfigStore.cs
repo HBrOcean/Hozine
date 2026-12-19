@@ -14,6 +14,8 @@ public sealed class ConfigStore
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     private static readonly JsonSerializerOptions ReadOpts = new() { PropertyNameCaseInsensitive = true };
+    /// <summary>界面线程（关窗口时保存）和线程池（游戏退出时记录时长）可能同时写同一个文件。</summary>
+    private static readonly object WriteGate = new();
 
     public AppSettings Settings { get; private set; } = new();
     public List<Account> Accounts { get; private set; } = new();
@@ -36,12 +38,15 @@ public sealed class ConfigStore
     public void SaveSettings() => Write(_paths.SettingsFile, Settings);
     public void SaveAccounts()
     {
-        Write(_paths.AccountsFile, new AccountStore { Accounts = Accounts });
-        // 令牌虽然是加密存的，Unix 上仍然把权限收紧到本人可读
-        if (!OperatingSystem.IsWindows())
+        lock (WriteGate)
         {
-            try { File.SetUnixFileMode(_paths.AccountsFile, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
-            catch (Exception ex) { Diagnostics.Warn("accounts.json 权限设置失败", ex); }
+            Write(_paths.AccountsFile, new AccountStore { Accounts = Accounts });
+            // 令牌虽然是加密存的，Unix 上仍然把权限收紧到本人可读
+            if (!OperatingSystem.IsWindows())
+            {
+                try { File.SetUnixFileMode(_paths.AccountsFile, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+                catch (Exception ex) { Diagnostics.Warn("accounts.json 权限设置失败", ex); }
+            }
         }
     }
 
@@ -92,25 +97,28 @@ public sealed class ConfigStore
 
     private static void Write<T>(string path, T value)
     {
-        try
+        lock (WriteGate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var json = JsonSerializer.Serialize(value, WriteOpts);
-            // 覆盖前留一份备份，配置写坏时可以回滚
             try
             {
-                if (File.Exists(path) && new FileInfo(path).Length > 2)
-                    File.Copy(path, path + ".bak", true);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                var json = JsonSerializer.Serialize(value, WriteOpts);
+                // 覆盖前留一份备份，配置写坏时可以回滚
+                try
+                {
+                    if (File.Exists(path) && new FileInfo(path).Length > 2)
+                        File.Copy(path, path + ".bak", true);
+                }
+                catch { }
+                var tmp = path + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, path, true);
             }
-            catch { }
-            var tmp = path + ".tmp";
-            File.WriteAllText(tmp, json);
-            File.Move(tmp, path, true);
-        }
-        catch (Exception ex)
-        {
-            // 配置写入失败不应崩溃界面，但必须留下证据
-            Diagnostics.Error($"写入 {Path.GetFileName(path)} 失败", ex);
+            catch (Exception ex)
+            {
+                // 配置写入失败不应崩溃界面，但必须留下证据
+                Diagnostics.Error($"写入 {Path.GetFileName(path)} 失败", ex);
+            }
         }
     }
 }

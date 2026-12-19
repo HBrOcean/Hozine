@@ -19,7 +19,7 @@ public sealed class LaunchOptions
 public sealed class LaunchCommandBuilder
 {
     public const string LauncherName = "Hozine";
-    public const string LauncherVersion = "1.0.0";
+    public static readonly string LauncherVersion = AppVersion.Current;
 
     private readonly AppPaths _paths;
 

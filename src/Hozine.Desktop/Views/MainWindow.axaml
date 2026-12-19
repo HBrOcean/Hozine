@@ -129,7 +129,7 @@
                            TextWrapping="Wrap" MaxLines="3" />
               </StackPanel>
             </Border>
-            <TextBlock Text="Hozine 1.6.0" FontSize="10" Classes="faint"
+            <TextBlock Text="{Binding VersionText}" FontSize="10" Classes="faint"
                        HorizontalAlignment="Center" />
           </StackPanel>
 

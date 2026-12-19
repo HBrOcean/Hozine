@@ -19,7 +19,7 @@ public sealed class UpdateInfo
 public sealed class UpdateChecker
 {
     public const string Repository = "HBrOcean/Hozine";
-    public static string CurrentVersion { get; set; } = "1.0.1";
+    public static string CurrentVersion { get; set; } = AppVersion.Current;
 
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 

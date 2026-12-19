@@ -61,6 +61,10 @@ public sealed class GameLauncher
                         .ConfigureAwait(false);
                     log?.Invoke($"已安装 {java.Display}");
                 }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     throw new InvalidOperationException(
@@ -112,41 +116,90 @@ public sealed class GameLauncher
             foreach (var a in args) psi.ArgumentList.Add(a);
 
             var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            // stdout 与 stderr 各有一个读线程往同一个文件写，而 StreamWriter 不是线程安全的
+            var logGate = new object();
             var logWriter = new StreamWriter(latestLog, false, new UTF8Encoding(false)) { AutoFlush = true };
-            process.OutputDataReceived += (_, e) =>
+            var logClosed = false;
+
+            void WriteGameLog(string? line)
             {
-                if (e.Data == null) return;
-                try { logWriter.WriteLine(e.Data); } catch (Exception ex) { Diagnostics.Warn("写 latest.log 失败", ex); }
-                log?.Invoke(e.Data);
-            };
-            process.ErrorDataReceived += (_, e) =>
+                if (line == null) return;
+                lock (logGate)
+                {
+                    if (logClosed) return;
+                    try { logWriter.WriteLine(line); }
+                    catch (Exception ex) { Diagnostics.Warn("写 latest.log 失败", ex); }
+                }
+                log?.Invoke(line);
+            }
+
+            void CloseLog()
             {
-                if (e.Data == null) return;
-                try { logWriter.WriteLine(e.Data); } catch (Exception ex) { Diagnostics.Warn("写 latest.log 失败", ex); }
-                log?.Invoke(e.Data);
-            };
+                lock (logGate)
+                {
+                    try { logWriter.Dispose(); } catch { }
+                    logClosed = true;
+                }
+            }
+
+            process.OutputDataReceived += (_, e) => WriteGameLog(e.Data);
+            process.ErrorDataReceived += (_, e) => WriteGameLog(e.Data);
             process.Exited += (_, _) =>
             {
-                try { logWriter.Flush(); logWriter.Dispose(); } catch { }
+                // Exited 经常早于两个读线程读完：先等输出排空再收尾，
+                // 否则 latest.log 会缺最后几行 —— 崩溃原因恰恰在那里，崩溃诊断也就读不到。
+                DrainOutput(process);
+                CloseLog();
                 try { callbacks?.Exited?.Invoke(process.ExitCode); } catch (Exception ex) { Diagnostics.Error("退出回调异常", ex); }
             };
 
-            if (!process.Start()) return LaunchResult.Fail("进程启动失败");
+            // 启动失败时必须放开 latest.log，否则文件一直被占着，之后的启动都打不开它
+            try
+            {
+                if (!process.Start())
+                {
+                    CloseLog();
+                    return LaunchResult.Fail("进程启动失败");
+                }
+            }
+            catch
+            {
+                CloseLog();
+                throw;
+            }
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             log?.Invoke($"游戏已启动（PID {process.Id}）");
 
             return LaunchResult.Ok(process.Id);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return LaunchResult.Fail("启动已取消");
+            // 用户主动取消：原样向上传递，界面才能显示「已取消」而不是「任务失败」
+            throw;
         }
         catch (Exception ex)
         {
             Diagnostics.Error($"启动 {instance.VersionId} 失败", ex);
             log?.Invoke("启动失败：" + ex.Message);
             return LaunchResult.Fail(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 等 BeginOutputReadLine / BeginErrorReadLine 的异步读线程读到 EOF 并派发完所有行。
+    /// 加超时是因为游戏若派生了继承管道的子进程，EOF 可能一直不来。
+    /// </summary>
+    private static void DrainOutput(Process process)
+    {
+        try
+        {
+            if (!Task.Run(() => process.WaitForExit()).Wait(TimeSpan.FromSeconds(5)))
+                Diagnostics.Warn("等待游戏输出排空超时，latest.log 可能缺少最后几行");
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Warn("等待游戏输出排空失败", ex);
         }
     }
 

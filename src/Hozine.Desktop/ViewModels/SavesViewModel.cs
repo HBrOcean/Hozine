@@ -52,19 +52,35 @@ public partial class SavesViewModel : ObservableObject
             return;
         }
 
-        foreach (var save in _shell.Service.Backups.ListSaves(SelectedInstance.Id)) Saves.Add(save);
-        foreach (var path in _shell.Service.Backups.ListBackups(SelectedInstance.Id))
-        {
-            var info = new FileInfo(path);
-            Backups.Add(new BackupItem
+        Apply(Collect(SelectedInstance));
+    }
+
+    /// <summary>统计存档体积可能要遍历上千个文件，这部分可以放到后台线程。</summary>
+    private (List<SaveEntry> Saves, List<BackupItem> Backups) Collect(Instance instance)
+    {
+        var saves = _shell.Service.Backups.ListSaves(instance.Id);
+        var backups = _shell.Service.Backups.ListBackups(instance.Id)
+            .Select(path =>
             {
-                Path = path,
-                TimeText = info.LastWriteTime.ToString("MM-dd HH:mm"),
-                SizeText = info.Length >= 1024 * 1024
-                    ? $"{info.Length / 1024.0 / 1024:0.#} MB"
-                    : $"{info.Length / 1024.0:0.#} KB"
-            });
-        }
+                var info = new FileInfo(path);
+                return new BackupItem
+                {
+                    Path = path,
+                    TimeText = info.LastWriteTime.ToString("MM-dd HH:mm"),
+                    SizeText = info.Length >= 1024 * 1024
+                        ? $"{info.Length / 1024.0 / 1024:0.#} MB"
+                        : $"{info.Length / 1024.0:0.#} KB"
+                };
+            })
+            .ToList();
+        return (saves, backups);
+    }
+
+    /// <summary>把统计结果写进集合，并更新空状态提示。只能在 UI 线程调用。</summary>
+    private void Apply((List<SaveEntry> Saves, List<BackupItem> Backups) data)
+    {
+        foreach (var save in data.Saves) Saves.Add(save);
+        foreach (var backup in data.Backups) Backups.Add(backup);
 
         IsSavesEmpty = Saves.Count == 0;
         IsBackupsEmpty = Backups.Count == 0;
@@ -145,5 +161,19 @@ public partial class SavesViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RefreshAll() => await Task.Run(Load);
+    private async Task RefreshAll()
+    {
+        var instance = SelectedInstance;
+        if (instance == null) { Load(); return; }
+
+        // 只把目录统计放到线程池；ObservableCollection 必须回到 UI 线程再改，
+        // 之前整个 Load 都在线程池里跑，绑定时会报跨线程错误
+        var data = await Task.Run(() => Collect(instance));
+        // 等待期间用户可能切换了实例，过期结果直接丢弃
+        if (!ReferenceEquals(instance, SelectedInstance)) return;
+
+        Saves.Clear();
+        Backups.Clear();
+        Apply(data);
+    }
 }

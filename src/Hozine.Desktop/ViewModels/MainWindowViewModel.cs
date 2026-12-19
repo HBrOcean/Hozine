@@ -24,6 +24,8 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
     public SavesViewModel Saves { get; }
     public TrayService Tray { get; } = new();
     public bool ExitRequested { get; private set; }
+    /// <summary>侧栏底部的版本角标，与 csproj 里的版本保持一致。</summary>
+    public string VersionText => "Hozine " + AppVersion.Current;
 
     public ObservableCollection<string> LogLines { get; } = new();
 

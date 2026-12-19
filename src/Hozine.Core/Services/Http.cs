@@ -18,7 +18,7 @@ public static class Http
             AllowAutoRedirect = true
         };
         Client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(10) };
-        Client.DefaultRequestHeaders.UserAgent.ParseAdd("Hozine/1.0 (+https://github.com/HBrOcean/Hozine)");
+        Client.DefaultRequestHeaders.UserAgent.ParseAdd($"Hozine/{AppVersion.Current} (+https://github.com/HBrOcean/Hozine)");
         Client.DefaultRequestHeaders.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
         Client.DefaultRequestHeaders.AcceptEncoding.Add(new StringWithQualityHeaderValue("deflate"));
     }
