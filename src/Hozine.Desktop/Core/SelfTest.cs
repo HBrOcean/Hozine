@@ -335,6 +335,14 @@ public static class SelfTest
         Check("版本号比较", UpdateChecker.CompareVersions("1.21.10", "1.21.9") > 0 &&
                             UpdateChecker.CompareVersions("1.0.1", "1.0.1") == 0);
 
+        // 版本号只有一个来源：程序集版本。以前更新检查里写死的旧版本号
+        // 会让所有用户永远看到「新版本可用」。
+        Check("版本号单一来源",
+            UpdateChecker.CurrentVersion == AppVersion.Current &&
+            LaunchCommandBuilder.LauncherVersion == AppVersion.Current &&
+            Version.TryParse(AppVersion.Current, out _),
+            AppVersion.Current);
+
         try { Directory.Delete(root, true); } catch { }
 
         if (Environment.GetEnvironmentVariable("HOZINE_DEEP_TEST") == "1")

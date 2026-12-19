@@ -136,7 +136,7 @@ public sealed class LoaderInstaller
         const string url = "https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml";
         var xml = await Http.GetStringAsync(Mirror.Rewrite(url), ct: ct).ConfigureAwait(false);
         var doc = XDocument.Parse(xml);
-        var all = doc.Descendants("version").Select(x => x.Value).Where(v => !v.Contains("beta") || true).ToList();
+        var all = doc.Descendants("version").Select(x => x.Value).ToList();
         var prefix = NeoForgePrefix(gameVersion);
         return all.Where(v => v.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
     }

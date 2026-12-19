@@ -109,6 +109,7 @@ public partial class InstanceItemViewModel : ObservableObject
     {
         get
         {
+            // 只有 5 种配色，按名字选出的结果缓存起来复用；主页每次 Refresh 都会重取这个属性
             var palettes = new[]
             {
                 new[] { "#2E7D5B", "#1C4B37" },
@@ -118,8 +119,11 @@ public partial class InstanceItemViewModel : ObservableObject
                 new[] { "#A34A4A", "#5E2A2A" }
             };
             var hash = StableHash(Model.Name);
-            var p = palettes[hash % palettes.Length];
-            return new LinearGradientBrush
+            var index = hash % palettes.Length;
+            if (BrushCache[index] is { } cached) return cached;
+
+            var p = palettes[index];
+            var brush = new LinearGradientBrush
             {
                 StartPoint = new Avalonia.RelativePoint(0, 0, Avalonia.RelativeUnit.Relative),
                 EndPoint = new Avalonia.RelativePoint(1, 1, Avalonia.RelativeUnit.Relative),
@@ -129,8 +133,13 @@ public partial class InstanceItemViewModel : ObservableObject
                     new GradientStop(Color.Parse(p[1]), 1)
                 }
             };
+            BrushCache[index] = brush;
+            return brush;
         }
     }
+
+    /// <summary>配色画刷缓存（只有 5 项，跨实例共享；画刷不可变，可以复用）。</summary>
+    private static readonly IBrush?[] BrushCache = new IBrush?[5];
 
     [RelayCommand]
     private Task Launch() => _shell.Home.LaunchAsync(this);

@@ -373,15 +373,38 @@ public partial class MainWindowViewModel : ObservableObject, IAppShell
     public void AppendLog(string line)
     {
         if (string.IsNullOrEmpty(line)) return;
-        Dispatcher.UIThread.Post(() =>
+
+        // 游戏日志一行接一行地来，逐行 Post 到 UI 线程开销很大；先攒起来批量上屏
+        lock (_logBufferGate)
         {
             foreach (var part in line.Split('\n'))
             {
-                LogLines.Add(part.TrimEnd('\r'));
+                var trimmed = part.TrimEnd('\r');
+                if (trimmed.Length == 0) continue;
+                _logBuffer.Add(trimmed);
             }
-            while (LogLines.Count > 3000) LogLines.RemoveAt(0);
-            HasLogLines = LogLines.Count > 0;
-        });
+            if (_logFlushScheduled) return;
+            _logFlushScheduled = true;
+        }
+        Dispatcher.UIThread.Post(FlushLogBuffer);
+    }
+
+    private readonly object _logBufferGate = new();
+    private readonly List<string> _logBuffer = new();
+    private bool _logFlushScheduled;
+
+    private void FlushLogBuffer()
+    {
+        List<string> batch;
+        lock (_logBufferGate)
+        {
+            batch = new List<string>(_logBuffer);
+            _logBuffer.Clear();
+            _logFlushScheduled = false;
+        }
+        foreach (var l in batch) LogLines.Add(l);
+        while (LogLines.Count > 3000) LogLines.RemoveAt(0);
+        HasLogLines = LogLines.Count > 0;
     }
 
     public void ClearLog() => Dispatcher.UIThread.Post(() =>

@@ -248,6 +248,28 @@ public sealed class FileDownloader
 
     public static bool IsUpToDate(DownloadTaskItem t) => IsUpToDateAsync(t, false).GetAwaiter().GetResult();
 
+    /// <summary>
+    /// 并行统计还有多少个文件需要下载。只在状态栏显示「要下几个」用，
+    /// 就绪检查本身在 <see cref="DownloadAllAsync"/> 里还会做一次（那边带进度与去重）。
+    /// </summary>
+    public static async Task<int> CountOutdatedAsync(IReadOnlyList<DownloadTaskItem> tasks, bool verifySha1,
+        int maxConcurrency, CancellationToken ct = default)
+    {
+        var outdated = 0;
+        await Parallel.ForEachAsync(tasks,
+            new ParallelOptions
+            {
+                MaxDegreeOfParallelism = Math.Clamp(maxConcurrency, 1, 8),
+                CancellationToken = ct
+            },
+            async (task, token) =>
+            {
+                if (!await IsUpToDateAsync(task, verifySha1, token).ConfigureAwait(false))
+                    Interlocked.Increment(ref outdated);
+            }).ConfigureAwait(false);
+        return outdated;
+    }
+
     /// <summary>verifySha1 = true 时即使大小一致也会重新计算哈希（慢，但能发现损坏文件）。</summary>
     public static async Task<bool> IsUpToDateAsync(DownloadTaskItem t, bool verifySha1, CancellationToken ct = default)
     {

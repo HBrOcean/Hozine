@@ -10,6 +10,8 @@ public sealed class MojangApi
 
     private readonly AppPaths _paths;
     private VersionManifest? _manifest;
+    /// <summary>主页、新建实例页常常同时进来取清单，只发一个请求，其余等结果。</summary>
+    private static readonly SemaphoreSlim ManifestGate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     public MojangApi(AppPaths paths) => _paths = paths;
@@ -34,11 +36,22 @@ public sealed class MojangApi
             catch { /* 缓存损坏则重新下载 */ }
         }
 
-        var text = await Http.GetStringAsync(Mirror.Rewrite(ManifestUrl), ct: ct).ConfigureAwait(false);
-        Directory.CreateDirectory(Path.GetDirectoryName(ManifestCache)!);
-        await File.WriteAllTextAsync(ManifestCache, text, ct).ConfigureAwait(false);
-        _manifest = JsonSerializer.Deserialize<VersionManifest>(text, JsonOpts) ?? new VersionManifest();
-        return _manifest;
+        await ManifestGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // 排到锁后面时可能已经有别的请求下载好了
+            if (!force && _manifest is { Versions.Count: > 0 }) return _manifest;
+
+            var text = await Http.GetStringAsync(Mirror.Rewrite(ManifestUrl), ct: ct).ConfigureAwait(false);
+            Directory.CreateDirectory(Path.GetDirectoryName(ManifestCache)!);
+            await File.WriteAllTextAsync(ManifestCache, text, ct).ConfigureAwait(false);
+            _manifest = JsonSerializer.Deserialize<VersionManifest>(text, JsonOpts) ?? new VersionManifest();
+            return _manifest;
+        }
+        finally
+        {
+            ManifestGate.Release();
+        }
     }
 
     public async Task<VersionDetail> GetVersionDetailAsync(string versionId, bool force = false, CancellationToken ct = default)

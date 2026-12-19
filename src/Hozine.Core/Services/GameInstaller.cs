@@ -137,7 +137,10 @@ public sealed class GameInstaller
             });
         }
 
-        var needDownload = tasks.Count(t => !FileDownloader.IsUpToDate(t));
+        // 上千个文件逐个同步 stat 会把启动前的等待拉得很长，这里并行异步统计
+        var concurrency = Math.Max(1, MaxConcurrency);
+        var needDownload = await FileDownloader
+            .CountOutdatedAsync(tasks, VerifySha1, concurrency, ct).ConfigureAwait(false);
         Stage?.Invoke(needDownload == 0 ? "校验游戏文件" : $"下载游戏文件（{needDownload} 个）");
         Log?.Invoke($"需要下载/校验 {tasks.Count} 个文件…");
         var downloader = new FileDownloader { MaxConcurrency = MaxConcurrency, VerifySha1 = VerifySha1 };

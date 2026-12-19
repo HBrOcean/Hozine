@@ -196,7 +196,8 @@ public partial class NewInstanceViewModel : ObservableObject
     [RelayCommand]
     private async Task InstallJava()
     {
-        var major = SelectedVersion?.Id is { } id && id.StartsWith("1.2") ? 21 : 21;
+        // 新建实例页的版本以 1.20.5+ 为主，统一装 Java 21 即可向下兼容
+        const int major = 21;
         await _shell.RunTaskAsync("安装 Java", async (progress, ct) =>
         {
             var info = await _shell.Service.InstallJavaAsync(major, progress, ct);
